@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake: Phase Merge</title>
+<style>
+  body {
+    margin:0; background:#0a0c1a; color:#fff;
+    font-family: system-ui, sans-serif; display:flex; flex-direction:column; align-items:center;
+  }
+  h1 { margin:10px 0; font-size:1.4rem; }
+  canvas { background:#11172a; border:2px solid #7b61ff; border-radius:8px; }
+  .hud { display:flex; gap:20px; margin:10px; font-weight:bold; }
+</style>
+</head>
+<body>
+<h1>Snake: Phase Merge</h1>
+<div class="hud">
+  <div>Score: <span id="score">0</span></div>
+  <div>Swap in: <span id="swapTimer">5</span>s</div>
+</div>
+<canvas id="game" width="440" height="440"></canvas>
+<script>
+const CELL=20, COLS=22, ROWS=22;
+const ctx=document.getElementById('game').getContext('2d');
+let score=0, swapCountdown=5;
+let swapInterval=5000, lastSwap=performance.now();
+let dir={x:1,y:0}, nextDir={x:1,y:0};
+let solidSnake=[], ghostSnake=[];
+let food=null;
+let state='play';
+let lastMove=0, moveDelay=150;
+let merged=false, mergeEnd=0;
+
+function init(){
+  solidSnake=[]; ghostSnake=[];
+  for(let i=0;i<5;i++){
+    solidSnake.push({x:5-i,y:5});
+    ghostSnake.push({x:COLS-6+i,y:ROWS-6});
+  }
+  placeFood();
+  score=0; swapCountdown=5; lastSwap=performance.now();
+}
+function placeFood(){
+  food={x:Math.floor(Math.random()*COLS), y:Math.floor(Math.random()*ROWS)};
+}
+function drawCell(x,y,color){
+  ctx.fillStyle=color;
+  ctx.fillRect(x*CELL,y*CELL,CELL-1,CELL-1);
+}
+function update(){
+  const now=performance.now();
+  if(now-lastMove>moveDelay){
+    dir=nextDir;
+    if(merged){
+      moveSnake(solidSnake,dir,true,true);
+    } else {
+      moveSnake(solidSnake,dir,true,false);
+      moveSnake(ghostSnake,{x:-dir.x,y:-dir.y},false,false);
+    }
+    lastMove=now;
+  }
+  if(!merged && now-lastSwap>swapInterval){
+    startMerge();
+  }
+  if(merged && now>mergeEnd){
+    endMerge();
+  }
+  swapCountdown = merged ? Math.ceil((mergeEnd-now)/1000) : Math.ceil((swapInterval-(now-lastSwap))/1000);
+}
+function moveSnake(snake,dir,isSolid,isMerged){
+  const head={x:(snake[0].x+dir.x+COLS)%COLS, y:(snake[0].y+dir.y+ROWS)%ROWS};
+  if(isSolid && !isMerged){
+    for(let i=0;i<snake.length;i++){
+      if(snake[i].x===head.x && snake[i].y===head.y){ state='over'; return; }
+    }
+  }
+  snake.unshift(head);
+  if(food && head.x===food.x && head.y===food.y){
+    score += isMerged ? 20 : 10;
+    placeFood();
+  } else {
+    snake.pop();
+  }
+}
+function startMerge(){
+  merged=true;
+  // merge ghost into solid
+  solidSnake = [...solidSnake, ...ghostSnake];
+  mergeEnd=performance.now()+3000;
+}
+function endMerge(){
+  merged=false;
+  // split into two snakes again, swapped roles
+  const half=Math.floor(solidSnake.length/2);
+  ghostSnake = solidSnake.slice(0,half);
+  solidSnake = solidSnake.slice(half);
+  lastSwap=performance.now();
+}
+function render(){
+  ctx.clearRect(0,0,COLS*CELL,ROWS*CELL);
+  // grid
+  ctx.strokeStyle='rgba(255,255,255,0.05)';
+  for(let x=0;x<=COLS;x++){ ctx.beginPath(); ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,ROWS*CELL); ctx.stroke(); }
+  for(let y=0;y<=ROWS;y++){ ctx.beginPath(); ctx.moveTo(0,y*CELL); ctx.lineTo(COLS*CELL,y*CELL); ctx.stroke(); }
+  // food
+  if(food) drawCell(food.x,food.y,'#52ffa8');
+  // snakes
+  if(merged){
+    solidSnake.forEach((s,i)=>drawCell(s.x,s.y,i===0?'#ffd700':'#ff9f43'));
+  } else {
+    solidSnake.forEach((s,i)=>drawCell(s.x,s.y,i===0?'#e3f2ff':'#7b61ff'));
+    ghostSnake.forEach((s,i)=>drawCell(s.x,s.y,i===0?'#ff6188':'rgba(255,97,136,0.5)'));
+  }
+}
+function loop(){
+  if(state==='play'){
+    update();
+    render();
+    document.getElementById('score').textContent=score;
+    document.getElementById('swapTimer').textContent=swapCountdown;
+    requestAnimationFrame(loop);
+  } else {
+    ctx.fillStyle='#fff';
+    ctx.font='20px sans-serif';
+    ctx.fillText('Game Over',CELL*COLS/2-50,CELL*ROWS/2);
+  }
+}
+window.addEventListener('keydown',e=>{
+  if(e.key==='ArrowUp' && dir.y===0) nextDir={x:0,y:-1};
+  if(e.key==='ArrowDown' && dir.y===0) nextDir={x:0,y:1};
+  if(e.key==='ArrowLeft' && dir.x===0) nextDir={x:-1,y:0};
+  if(e.key==='ArrowRight' && dir.x===0) nextDir={x:1,y:0};
+});
+init();
+loop();
+</script>
+</body>
+</html>
